@@ -1,0 +1,46 @@
+# Three services, two networks:
+#   inside   internal: no internet, no home network. Only app <-> ollama.
+#   outside  the app is reachable on port 8000; pull may use the internet.
+# Ollama itself cannot reach anything. Models come in through 'pull', a
+# second ollama that only runs when asked (see README).
+
+services:
+  ollama:
+    image: ollama/ollama
+    volumes: [models:/root/.ollama]
+    networks: [inside]
+    restart: unless-stopped
+    # With an NVIDIA card (Linux, nvidia-container-toolkit installed):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  app:
+    build: .
+    depends_on: [ollama]
+    environment:
+      OLLAMA: http://ollama:11434
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      ADMIN_KEY: ${ADMIN_KEY:-}
+      MODELS: ${MODELS:-}
+      MODEL_CHOICE: ${MODEL_CHOICE:-visitor}
+    ports: ["8000:8000"]
+    volumes: ["./data:/data"]
+    networks: [inside, outside]
+    restart: unless-stopped
+
+  pull:
+    image: ollama/ollama
+    profiles: [pull]
+    volumes: [models:/root/.ollama]
+    networks: [outside]
+    entrypoint: ["/bin/sh", "-c", "ollama serve >/dev/null 2>&1 & sleep 3; for m in \"$$@\"; do ollama pull \"$$m\"; done", "pull"]
+
+networks:
+  inside:
+    internal: true
+  outside: {}
+
+volumes:
+  models: {}

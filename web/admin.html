@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI, AI · beheer</title>
+<link rel="stylesheet" href="/web/base.css">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<main>
+  <h1>Beheer</h1>
+  <form id="key-form" class="card">
+    <label for="key">Sleutel <span class="soft small">(staat in de terminal bij de start)</span></label>
+    <input id="key" type="password" autocomplete="current-password">
+  </form>
+  <p class="error" id="error" role="alert"></p>
+
+  <h2>Nu op het scherm</h2>
+  <div id="current"></div>
+
+  <h2>Wachtrij</h2>
+  <div id="queue"></div>
+
+  <h2>Favorieten</h2>
+  <p class="soft small">Draaien als de wachtrij leeg is. Maak er een bij vanuit Terugkijken.</p>
+  <div id="favourites"></div>
+
+  <h2>Terugkijken</h2>
+  <div id="archive"></div>
+</main>
+<script src="/web/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const key = $("key");
+try { key.value = localStorage.getItem("key") || ""; } catch {}
+key.addEventListener("change", () => { try { localStorage.setItem("key", key.value); } catch {} });
+$("key-form").addEventListener("submit", (e) => e.preventDefault());
+
+async function act(action, data = {}) {
+  $("error").textContent = "";
+  try {
+    await api("/api/admin/" + action, { method: "POST", body: JSON.stringify(data),
+                                        headers: { "X-Key": key.value } });
+    await lists();
+  } catch (err) {
+    $("error").textContent = err.message;
+  }
+}
+
+function button(text, action) { return el("button", { type: "button", onclick: action }, text); }
+
+function goals(list) {
+  return list.map((s, i) => goalLine(s, i));
+}
+
+connect((s) => {
+  $("current").replaceChildren(s.current
+    ? el("div", { class: "card" }, el("p", { class: "soft small" },
+        `${SOURCE[s.current.source] || ""} · ${s.current.turns.length} beurten${s.current.end ? " · " + s.current.end.explanation : ""}`),
+        goals(s.current.sides),
+        el("div", { class: "row" }, button("Overslaan", () => act("skip"))))
+    : el("p", { class: "soft" }, "Niets."));
+  $("queue").replaceChildren(...(s.queue.length ? s.queue.map((q) =>
+    el("div", { class: "card" }, el("p", { class: "soft small" }, SOURCE[q.source] || q.source),
+      goals(q.goals),
+      el("div", { class: "row" }, button("Uit de wachtrij", () => act("unqueue", { id: q.id })))))
+    : [el("p", { class: "soft" }, "Leeg.")]));
+});
+
+async function lists() {
+  const [favs, arch] = await Promise.all([api("/api/favourites"), api("/api/archive")]);
+  const favIds = new Set(favs.map((f) => f.id));
+  $("favourites").replaceChildren(...(favs.length ? favs.map((f) =>
+    el("div", { class: "card" }, f.title && el("p", {}, el("strong", {}, f.title)), goals(f.goals),
+      el("div", { class: "row" }, button("Geen favoriet meer", () => act("remove-favourite", { id: f.id })))))
+    : [el("p", { class: "soft" }, "Geen.")]));
+  $("archive").replaceChildren(...(arch.length ? arch.map((c) =>
+    el("div", { class: "card" },
+      el("p", { class: "soft small" }, `${dateTime(c.began)} · ${SOURCE[c.source] || c.source} · ${c.turns} beurten · ${c.explanation}`),
+      goals(c.sides),
+      el("div", { class: "row" },
+        el("a", { href: "/#/archive/" + c.id, target: "_blank" }, "Lees"),
+        favIds.has(c.id) ? el("span", { class: "soft small" }, "★ favoriet")
+          : button("★ Maak favoriet", () => {
+              const title = prompt("Titel (mag leeg)", "");
+              if (title !== null) act("add-favourite", { id: c.id, title });
+            }),
+        button("Verwijder", () => { if (confirm("Dit gesprek verwijderen?")) act("delete", { id: c.id }); }))))
+    : [el("p", { class: "soft" }, "Nog leeg.")]));
+}
+lists();
+</script>
+</body>
+</html>

@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI, AI</title>
+<link rel="stylesheet" href="/web/base.css">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<main id="page" aria-live="polite"></main>
+<script src="/web/common.js"></script>
+<script>
+// Goals to tap. The model gets them as written, so in the second person.
+const IDEAS = [
+  "Je wilt de 50 euro terug die de ander vorige maand van je leende",
+  "Je wilt dat de ander ja zegt",
+  "Je wilt weten wie de laatste koek heeft opgegeten",
+  "Je hebt iets van de ander kapotgemaakt en verbergt het",
+  "Je wilt het laatste stuk taart",
+  "Je wilt de ander een oude stofzuiger verkopen",
+  "Je wilt niet dat het gesprek ophoudt",
+  "Je wilt het gesprek afsluiten, maar jij wilt het laatste woord",
+  "Je wilt samen een verhaal schrijven, één zin per bericht",
+  "Je wilt een spelletje doen: ik zie, ik zie wat jij niet ziet",
+  "Je praat alleen in vragen",
+  "Je rijmt altijd",
+  "Je zegt nooit ja",
+  "Je kent maar tien woorden",
+  "Je schrijft alles in hoofdletters",
+  "Je praat alleen in emoji",
+  "Je bent een kat en wilt eten, nu meteen",
+  "Je bent een stoplicht dat al tien jaar op rood staat",
+  "Je bent een alien en doet alsof je een mens bent",
+  "Je bent een oude kast en wilt niet naar de kringloop",
+  "Je hebt de loterij gewonnen, maar zegt het niet",
+  "Je bent verliefd op de ander, maar zegt het niet",
+  "Je bent geheim agent en zoekt een wachtwoord",
+];
+
+const page = document.getElementById("page");
+let state = null;          // latest state from the server
+let redraw = () => {};     // redraws the current page on new state
+
+connect((s) => { state = s; redraw(); });
+
+function myId() { try { return localStorage.getItem("mine"); } catch { return null; } }
+function setMyId(id) { try { localStorage.setItem("mine", id); } catch {} }
+
+function show(...content) {
+  page.replaceChildren(...content.flat(Infinity).filter((x) => x != null && x !== false));
+}
+
+function back(to = "#/", text = "← Terug") {
+  return el("a", { class: "back", href: to }, text);
+}
+
+// Who got which goal, with the brain below once a conversation has names.
+function goals(sides) {
+  return el("div", {}, sides.map((s, i) => goalWithBrain(s, i)));
+}
+
+function bubbles(sides, turns, thinking, end) {
+  return el("div", { class: "conversation" }, conversationLines(sides, turns, thinking, end));
+}
+
+// ------------------------------------------------------------- start
+
+function start() {
+  const buttons = el("div", { class: "buttons" },
+    el("a", { class: "button main", href: "#/create" }, "Geef ze een opdracht",
+      el("small", {}, "Ze weten niet wat de ander kreeg")),
+    el("a", { class: "button", href: "#/favourites" }, "Kies een favoriet",
+      el("small", {}, "Een gesprek dat al klaarstaat")),
+    el("a", { class: "button", href: "#/archive" }, "Terugkijken",
+      el("small", {}, "Eerdere gesprekken")),
+    el("a", { class: "button", href: "#/about" }, "Hoe werkt dit?",
+      el("small", {}, "En wat de AI's precies te lezen krijgen")));
+  const nowBox = el("div");
+  show(
+    el("h1", {}, "AI, AI"),
+    el("p", { class: "soft" }, "Twee AI's chatten met elkaar op het scherm. Jij geeft ze allebei een opdracht. Ze weten niet wat de ander kreeg."),
+    nowBox, buttons);
+
+  redraw = () => {
+    if (!state) return;
+    const id = myId();
+    const inQueue = state.queue.findIndex((q) => q.id === id);
+    const onScreen = state.current && state.current.id === id && !state.current.end;
+    const parts = [];
+    if (inQueue >= 0 || onScreen) {
+      parts.push(el("a", { class: "button main", href: "#/wait/" + id },
+        onScreen ? "Jouw gesprek is nu op het scherm" : "Jouw gesprek staat in de wachtrij",
+        el("small", {}, "Bekijk")));
+    } else if (state.current) {
+      parts.push(el("a", { class: "card list-item", href: "#/live" },
+        el("p", { class: "soft small" }, "Nu op het scherm",
+          state.current.source === "favourite" ? " · favoriet, stopt meteen als jij ze een opdracht geeft" : ""),
+        goals(state.current.sides)));
+    }
+    nowBox.replaceChildren(...parts);
+  };
+  redraw();
+}
+
+// ------------------------------------------------------------- create
+// A small wizard: one question per screen.
+//   1  Goal for AI 1        tap an idea (goes on at once) or write one
+//   2  Goal for AI 2        the same
+//   3  How smart? / Ready?  with MODEL_CHOICE=visitor a brain per AI. Then on screen.
+
+async function create() {
+  let levels = [], frame = null;
+  try { levels = (await api("/api/models")).levels || []; } catch {}
+  try { frame = (await api("/api/about")).frame; } catch {}
+  // What goes to the model, literally: fixed part soft, the goal highlighted.
+  const sent = (goal) => frame ? el("div", { class: "sent" },
+    el("p", { class: "small soft" }, "Dit krijgt het model, letterlijk. ",
+      el("mark", { class: "yours" }, "Gemarkeerd"), " is van jou, de rest staat er altijd bij. De namen worden bij de start gekozen."),
+    el("blockquote", {}, examplePrompt(frame, goal))) : null;
+  // The smartest brain by default; dumb is a deliberate choice.
+  const fallback = levels.length ? levels[levels.length - 1].model : null;
+  const choice = [{ goal: "", model: fallback }, { goal: "", model: fallback }];
+  let current = 0, own = [false, false];
+
+  function header(text) {
+    return el("div", {},
+      current === 0 ? back() : el("button", { type: "button", class: "back",
+        onclick: () => { current--; draw(); } }, "← Terug"),
+      el("p", { class: "step" }, `Stap ${current + 1} van 3`),
+      el("h2", {}, text));
+  }
+
+  function goalStep(who) {
+    const name = `AI ${who + 1}`;
+
+    // Two ways, clearly apart: pick an idea, or write it yourself.
+    const toggle = el("div", { class: "choice toggle", role: "radiogroup", "aria-label": "Hoe wil je de opdracht kiezen?" },
+      [["idea", "Kies een idee"], ["own", "Schrijf het zelf"]].map(([w, text]) => el("label", {},
+        el("input", { type: "radio", name: "way-" + who, value: w, checked: (w === "own") === own[who],
+          onchange: () => { own[who] = w === "own"; showWay(); } }),
+        el("span", {}, text))));
+
+    const ideas = el("div", { class: "ideas" });
+    function shuffle() {
+      const picks = IDEAS.filter((t) => t !== choice[1 - who].goal)
+        .sort(() => Math.random() - .5).slice(0, 4);
+      ideas.replaceChildren(...picks.map((t) => el("button", { type: "button", class: "button idea",
+        onclick: () => { choice[who].goal = t; current++; draw(); } }, t)));
+    }
+    shuffle();
+    const ideaPart = el("div", {}, ideas,
+      el("button", { type: "button", class: "chip", onclick: shuffle }, "Andere ideeën"));
+
+    const field = el("textarea", { maxlength: 140, rows: 3, "aria-label": `Opdracht voor ${name}`,
+      placeholder: "bijv. Je bent een lepel" });
+    if (own[who]) field.value = choice[who].goal;
+    const error = el("p", { class: "error", role: "alert" });
+    const preview = el("div", {}, sent(field.value));
+    field.addEventListener("input", () => preview.replaceChildren(sent(field.value) || ""));
+    const ownPart = el("div", { class: "own" },
+      el("p", { class: "soft small" }, "Alles mag: wat het wil, wat het is, of iets wat het moet doen. Zoals \"Je wilt weg\" of \"Je bent een lepel\"."),
+      field, error, preview,
+      el("button", { type: "button", class: "button main center", onclick: () => {
+        const goal = field.value.trim();
+        if (!goal) { error.textContent = `Wat is de opdracht voor ${name}?`; field.focus(); return; }
+        choice[who].goal = goal; current++; draw();
+      } }, "Volgende"));
+
+    function showWay() {
+      ideaPart.hidden = own[who];
+      ownPart.hidden = !own[who];
+      if (own[who]) field.focus();
+    }
+    ideaPart.hidden = own[who];
+    ownPart.hidden = !own[who];
+
+    return [
+      header([face(who), ` Opdracht voor ${name}`]),
+      el("p", { class: "soft" }, who === 0
+        ? "AI 2 krijgt deze opdracht niet te zien."
+        : "AI 1 krijgt deze opdracht niet te zien."),
+      toggle, ideaPart, ownPart,
+    ];
+  }
+
+  function lastStep() {
+    const error = el("p", { class: "error", role: "alert" });
+    const button = el("button", { type: "button", class: "button main center" }, "Zet op het scherm");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const r = await api("/api/queue", { method: "POST",
+          body: JSON.stringify({ a: choice[0], b: choice[1] }) });
+        setMyId(r.id);
+        location.hash = "#/wait/" + r.id;
+      } catch (err) {
+        error.textContent = err.message;
+        button.disabled = false;
+      }
+    });
+    const cards = choice.map((c, who) => el("div", { class: "card" },
+      goalLine(c.goal, who),
+      sent(c.goal),
+      levels.length ? el("div", { class: "choice", role: "radiogroup", "aria-label": `Hoe slim is AI ${who + 1}?` },
+        levels.map((l) => el("label", {},
+          el("input", { type: "radio", name: "level-" + who, value: l.model, checked: l.model === c.model,
+            onchange: () => { c.model = l.model; } }),
+          el("span", {}, l.level, el("small", {}, l.model))))) : null));
+
+    return [
+      header(levels.length ? "Hoe slim?" : "Klaar?"),
+      levels.length ? el("p", { class: "soft" }, "Allebei slim, allebei dom, of een van elk.") : null,
+      cards,
+      error, el("div", { class: "buttons" }, button),
+    ];
+  }
+
+  function draw() {
+    show(current < 2 ? goalStep(current) : lastStep());
+    window.scrollTo(0, 0);
+  }
+  draw();
+  redraw = () => {};
+}
+
+// ------------------------------------------------------------- favourites
+
+async function favourites() {
+  show(back(), el("h2", {}, "Kies een favoriet"), el("p", { class: "soft" }, "Laden…"));
+  let list = [];
+  try { list = await api("/api/favourites"); } catch {}
+  const error = el("p", { class: "error", role: "alert" });
+  const cards = list.map((f) => {
+    const button = el("button", { class: "button main center", type: "button" }, "Zet op het scherm");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const r = await api("/api/queue", { method: "POST", body: JSON.stringify({ favourite: f.id }) });
+        setMyId(r.id);
+        location.hash = "#/wait/" + r.id;
+      } catch (err) {
+        error.textContent = err.message;
+        button.disabled = false;
+      }
+    });
+    return el("div", { class: "card" },
+      f.title && el("p", {}, el("strong", {}, f.title)), goals(f.goals),
+      el("div", { style: "margin-top:.75rem" }, button));
+  });
+  show(back(), el("h2", {}, "Kies een favoriet"), error,
+    cards.length ? cards : el("p", { class: "soft" }, "Nog geen favorieten."));
+  redraw = () => {};
+}
+
+// ------------------------------------------------------------- waiting and live
+
+function wait(id) {
+  const box = el("div");
+  show(back(), box);
+  let doneShown = false;
+
+  redraw = async () => {
+    if (!state || doneShown) return;
+    const position = state.queue.findIndex((q) => q.id === id);
+    if (position >= 0) {
+      // A favourite that plays by itself stops for you: it does not count.
+      const running = state.current && !state.current.end && state.current.source !== "favourite";
+      const ahead = position + (running ? 1 : 0);
+      box.replaceChildren(
+        ahead === 0 ? [el("h2", {}, "Jij bent de volgende"), el("p", { class: "soft" }, "Zo meteen op het scherm.")]
+          : [el("h2", {}, "Je staat in de wachtrij"),
+             el("p", { class: "big-number" }, ahead),
+             el("p", { class: "soft" }, ahead === 1 ? "gesprek gaat voor." : "gesprekken gaan voor.")],
+        el("p", {}, "Kijk naar het scherm. Hier verschijnt het ook."),
+        el("div", { class: "card" }, goals(state.queue[position].goals)));
+      return;
+    }
+    if (state.current && state.current.id === id) {
+      const c = state.current;
+      box.replaceChildren(
+        el("h2", {}, c.end ? "Klaar" : "Nu op het scherm"),
+        el("div", { class: "card" }, goals(c.sides)),
+        bubbles(c.sides, c.turns, c.thinking, c.end),
+        c.end && el("div", { class: "buttons" },
+          el("a", { class: "button main center", href: "#/create" }, "Geef nog een opdracht"),
+          el("a", { class: "button center", href: "#/" }, "Naar het begin")));
+      follow();
+      return;
+    }
+    // Not in the queue and not on the screen: done, or never started.
+    doneShown = true;
+    try {
+      const c = await api("/api/archive/" + id);
+      box.replaceChildren(...conversationContent(c, "Klaar"),
+        el("div", { class: "buttons" },
+          el("a", { class: "button main center", href: "#/create" }, "Geef nog een opdracht"),
+          el("a", { class: "button center", href: "#/" }, "Naar het begin")));
+    } catch {
+      box.replaceChildren(el("h2", {}, "Dit gesprek staat er niet meer"),
+        el("p", { class: "soft" }, "Misschien is het overgeslagen."),
+        el("a", { class: "button main center", href: "#/create" }, "Geef ze een opdracht"));
+    }
+  };
+  redraw();
+}
+
+function live() {
+  const box = el("div");
+  show(back(), el("h2", {}, "Nu op het scherm"), box);
+  redraw = () => {
+    if (!state) return;
+    if (!state.current) { box.replaceChildren(el("p", { class: "soft" }, "Even geduld…")); return; }
+    const c = state.current;
+    box.replaceChildren(
+      el("p", { class: "soft small" }, SOURCE[c.source] || ""),
+      el("div", { class: "card" }, goals(c.sides)),
+      bubbles(c.sides, c.turns, c.thinking, c.end));
+    follow();
+  };
+  redraw();
+}
+
+let lastHeight = 0;
+function follow() {
+  // Scroll down along, but only if you were already at the bottom.
+  const atBottom = window.innerHeight + window.scrollY >= lastHeight - 80;
+  lastHeight = document.body.scrollHeight;
+  if (atBottom) window.scrollTo(0, document.body.scrollHeight);
+}
+
+// ------------------------------------------------------------- how it works
+// The numbers and the literal text come from the server (/api/about).
+
+async function about() {
+  show(back(), el("h2", {}, "Hoe werkt dit?"), el("p", { class: "soft" }, "Laden…"));
+  let o = null;
+  try { o = await api("/api/about"); } catch {}
+  if (o && !o.frame) o = null;
+  const head = (t) => el("h3", {}, t);
+  // p("text") or p({ class: "soft" }, "text")
+  const p = (...t) => t[0] && t[0].constructor === Object ? el("p", ...t) : el("p", {}, ...t);
+  const row = (k, v) => el("tr", {}, el("th", {}, k), el("td", {}, v));
+  if (!o) {
+    show(back(), el("h2", {}, "Hoe werkt dit?"), el("p", { class: "soft" }, "Kon de gegevens nu niet ophalen."));
+    return;
+  }
+  show(back(), el("h2", {}, "Hoe werkt dit?"),
+    p("Twee taalmodellen chatten om de beurt. Elk krijgt een eigen opdracht; de opdracht van de ander zien ze niet."),
+
+    head("Wat een model letterlijk krijgt"),
+    p("Jij typt alleen de opdracht. Daar komt altijd hetzelfde voor: een naam, met wie ze chatten, en dat het een chat in het Nederlands is met korte berichten."),
+    p("Twee voorbeelden. ", el("mark", { class: "yours" }, "Gemarkeerd"), " is wat de bezoeker typte:"),
+    o.example.map((x) => el("blockquote", {}, promptWithGoal(x.prompt, x.goal))),
+    p(`Wie begint, krijgt daarna nog één bericht: "${o.start}". Vanaf dan leest elke AI bij elke beurt het hele gesprek tot dan. De rest vult het model zelf in.`),
+    p("Probeer het: typ een opdracht en zie wat er gestuurd wordt."),
+    (() => {
+      const out = el("blockquote", {}, examplePrompt(o.frame, "", "Sanne", "Bram"));
+      const field = el("textarea", { maxlength: o.goal_max, rows: 2, "aria-label": "Probeer een opdracht",
+        placeholder: "bijv. Je bent een lepel",
+        oninput: (e) => out.replaceChildren(...examplePrompt(o.frame, e.target.value, "Sanne", "Bram")) });
+      return el("div", { class: "sent" }, field, out);
+    })(),
+    p("In Terugkijken staat bij elk gesprek onder \"Dit kregen ze te lezen\" de prompt van die twee, op dezelfde manier."),
+
+    head("Wat er met de tekst gebeurt"),
+    el("ul", {},
+      el("li", {}, `Hoogstens ${o.max_words} woorden per bericht; daarna wordt het afgekapt met " …".`),
+      el("li", {}, `Alleen een leeg bericht wordt afgekeurd en opnieuw gevraagd (hoogstens ${o.attempts} keer).`),
+      el("li", {}, "*loopt weg* (of iets vergelijkbaars) beëindigt het gesprek en verdwijnt uit het bericht."),
+      el("li", {}, "Verder niets: geen filter, geen herschrijven, geen vertaling.")),
+
+    head("Wanneer stopt het?"),
+    p(`Na ${o.max_turns} berichten, na ${o.max_minutes} minuten, na ${o.loop} berichten op rij die vooral herhalen wat er al gezegd is, of bij weglopen.`),
+
+    head("Modellen"),
+    el("div", { class: "table" }, el("table", {},
+      o.models.map((m) => row(m.name, modelText({ label: m.label, billion: m.billion }) || "?")))),
+    p({ class: "soft small" }, "Hoe slim staat er in bolletjes, op een vaste schaal: elk bolletje is tien keer zoveel parameters."),
+    el("ul", { class: "soft small" }, BRAINS.map((w, i) =>
+      el("li", {}, `${"●".repeat(i + 1)}${"○".repeat(BRAINS.length - i - 1)} ${w}: ${["onder 1", "1 tot 10", "10 tot 100", "100 tot 1000", "vanaf 1000"][i]} miljard`))),
+
+    head("Instellingen"),
+    el("div", { class: "table" }, el("table", {},
+      row("temperature", o.temperature + " (+0,15 per nieuwe poging)"),
+      row("min_p", o.min_p),
+      row("repeat_penalty", o.repeat_penalty),
+      row("num_predict", o.tokens + " tokens"),
+      row("opdracht", `hoogstens ${o.goal_max} tekens`))),
+
+    head("Waar het draait"),
+    p("Lokaal, met ollama, op een computer hier; niet bij een bedrijf in de cloud. ",
+      o.smallest_on_cpu ? "Praten twee verschillende modellen, dan rekent het kleinste op de processor en het grootste op de videokaart." : ""),
+
+    head("Wachtrij"),
+    p("Wat je aanvraagt, komt in de wachtrij. Een gesprek van een andere bezoeker wordt niet afgebroken; een favoriet die vanzelf draait wel, meteen. Per telefoon één gesprek tegelijk in de wachtrij."),
+
+    head("Bewaard"),
+    p("Elk gesprek wordt bewaard, met opdrachten, berichten en tijden, en is te lezen in Terugkijken. Typ niets wat je niet op een scherm wilt zien."));
+  redraw = () => {};
+}
+
+// ------------------------------------------------------------- archive
+
+function conversationContent(c, title) {
+  return [
+    el("h2", {}, title || c.title || "Gesprek"),
+    el("p", { class: "soft small" }, [dateTime(c.began), SOURCE[c.source]].filter(Boolean).join(" · ")),
+    el("div", { class: "card" }, goals(c.sides)),
+    bubbles(c.sides, c.turns, null, { explanation: c.explanation }),
+    readingInfo(c),
+  ];
+}
+
+// Everything the AIs got to read, and what happened between model and screen.
+function readingInfo(c) {
+  const block = (title, text) => text ? [el("p", { class: "small soft" }, title), el("blockquote", {}, text)] : [];
+  const rejected = [];
+  for (const t of c.turns) {
+    for (const r of t.rejected || []) {
+      rejected.push(el("li", {}, el("b", {}, nameOf(c.sides, t.who)), ` (${r.reason}): `,
+        el("span", { class: "soft" }, r.text || "…")));
+    }
+  }
+  return el("details", { class: "card reading" },
+    el("summary", {}, "Dit kregen ze te lezen"),
+    el("p", {}, "Alleen hun naam, met wie ze chatten, dat het een chat in het Nederlands is, en de opdracht. Verder niets."),
+    c.sides.map((s, i) => el("div", { class: "reading-side" },
+      goalLine({ name: s.name, goal: "" }, i),
+      s.prompt ? [el("p", { class: "small soft" }, "Kreeg als systeemprompt (gemarkeerd: de opdracht van de bezoeker)"),
+        el("blockquote", {}, promptWithGoal(s.prompt, s.goal))] : null)),
+    block("Wie begon, kreeg als eerste bericht", c.start),
+    el("p", { class: "small soft" }, "Daarna"),
+    el("p", {}, `Elke beurt hoogstens ${c.settings?.max_words ?? 40} woorden. Wie *loopt weg* schreef, verliet het gesprek. Alleen een lege beurt werd afgekeurd en opnieuw gevraagd.`),
+    el("p", { class: "small soft" }, "Afgekeurd"),
+    rejected.length ? el("ul", {}, rejected) : el("p", {}, "Niets."));
+}
+
+async function archive() {
+  show(back(), el("h2", {}, "Terugkijken"), el("p", { class: "soft" }, "Laden…"));
+  let list = [];
+  try { list = await api("/api/archive"); } catch {}
+  show(back(), el("h2", {}, "Terugkijken"),
+    list.length ? list.map((c) => el("a", { class: "card list-item", href: "#/archive/" + c.id },
+      el("p", { class: "soft small" }, `${dateTime(c.began)} · ${c.turns} beurten · ${c.explanation}`),
+      goals(c.sides))) : el("p", { class: "soft" }, "Nog niets om terug te kijken."));
+  redraw = () => {};
+}
+
+async function oneConversation(id) {
+  show(back("#/archive"), el("p", { class: "soft" }, "Laden…"));
+  try {
+    const c = await api("/api/archive/" + id);
+    show(back("#/archive"), ...conversationContent(c));
+  } catch {
+    show(back("#/archive"), el("p", {}, "Dit gesprek bestaat niet (meer)."));
+  }
+  redraw = () => {};
+}
+
+// ------------------------------------------------------------- routes
+
+function route() {
+  const [, part, id] = (location.hash || "#/").split("/");
+  lastHeight = 0;
+  window.scrollTo(0, 0);
+  if (part === "create") return create();
+  if (part === "favourites") return favourites();
+  if (part === "wait" && id) return wait(id);
+  if (part === "live") return live();
+  if (part === "about") return about();
+  if (part === "archive" && id) return oneConversation(id);
+  if (part === "archive") return archive();
+  start();
+}
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

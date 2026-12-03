@@ -1,0 +1,144 @@
+/* Shared by screen, phone and admin: colours, font, face, bubble and dots.
+   Change it here and it changes everywhere. */
+
+@font-face {
+  font-family: "Nunito";
+  src: url("/web/nunito.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
+/* Always dark. Only the screen can be light, with /screen?theme=light. */
+:root {
+  --bg: #1b1714;
+  --card: #2a241f;
+  --text: #fbf3ea;
+  --soft: #a8998b;
+  --line: #3a322b;
+  --error: #ff8a80;
+  --a: #ff9472;          /* the first: coral (face, surfaces) */
+  --a-name: #ffab8f;     /* coral as text */
+  --a-bubble: #3d2820;
+  --b: #85d491;          /* the second: green */
+  --b-name: #9be0a6;
+  --b-bubble: #213a28;
+  --eye: #ffffff;
+  --pupil: #2b2118;
+  --button: #ff9472;
+  --button-text: #2e1209;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #fff6ec;
+  --card: #ffffff;
+  --text: #2b2118;
+  --soft: #7d6e60;
+  --line: #f0e2d3;
+  --error: #b3261e;
+  --a: #ff8a65;
+  --a-name: #c2471f;
+  --a-bubble: #ffe3d8;
+  --b: #7fd08c;
+  --b-name: #2c7a3a;
+  --b-bubble: #dcf4d6;
+  --button: #ff8a65;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Nunito", ui-rounded, system-ui, sans-serif;
+}
+
+/* ---- the face: a ball with two eyes that blink now and then.
+   Size with --size. With .thinking the eyes look left and right. */
+.face {
+  --size: 2.4em;
+  flex: none;
+  width: var(--size); height: var(--size);
+  border-radius: 50%;
+  background: var(--a);
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: calc(var(--size) * .14);
+  vertical-align: middle;
+}
+.face.b { background: var(--b); }
+.face .eye {
+  width: calc(var(--size) * .22); height: calc(var(--size) * .26);
+  border-radius: 50%;
+  background: var(--eye);
+  position: relative;
+  animation: blink 5s infinite;
+}
+.face.b .eye { animation-delay: 2.3s; }
+.face .eye::after {
+  content: ""; position: absolute;
+  width: 50%; height: 50%; border-radius: 50%;
+  background: var(--pupil);
+  left: 25%; top: 30%;
+}
+.face.thinking .eye::after { animation: look 2.4s ease-in-out infinite; }
+
+/* ---- who got which goal: face, name in colour, goal */
+.goal { display: flex; align-items: center; gap: .6em; line-height: 1.25; }
+.goal b { font-weight: 900; }
+.goal.a b { color: var(--a-name); }
+.goal.b b { color: var(--b-name); }
+.goal .model { display: block; color: var(--soft); font-weight: 700; font-size: .75em; margin-top: .1em; }
+
+/* ---- a turn: face next to a bubble with a tail. Sizes in em, so the
+   bubble scales with the font size of its container. */
+.line { display: flex; align-items: flex-end; gap: .5em; }
+.line.b { flex-direction: row-reverse; }
+.line .face { --size: 1.9em; }
+.bubble {
+  position: relative;
+  max-width: 78%;
+  padding: .5em .75em .45em;
+  border-radius: 1.1em;
+  border-bottom-left-radius: .3em;
+  background: var(--a-bubble);
+  font-weight: 700;
+  line-height: 1.3;
+  animation: pop .35s cubic-bezier(.2, 1.4, .4, 1) both;
+  transform-origin: bottom left;
+}
+.bubble::before {
+  content: ""; position: absolute; bottom: 0; left: -.45em;
+  width: .9em; height: .9em;
+  background: var(--a-bubble);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.line.b .bubble {
+  background: var(--b-bubble);
+  border-bottom-left-radius: 1.1em; border-bottom-right-radius: .3em;
+  transform-origin: bottom right;
+}
+.line.b .bubble::before { left: auto; right: -.45em; background: var(--b-bubble); clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.bubble .name { display: block; font-size: .7em; font-weight: 900; color: var(--a-name); margin-bottom: .1em; }
+.line.b .bubble .name { color: var(--b-name); }
+.timestamp { align-self: center; color: var(--soft); font-size: .75em; font-weight: 800; letter-spacing: .03em; }
+.bubble.typing { color: var(--soft); white-space: nowrap; max-width: none; padding: .75em .9em; }
+
+.dot { display: inline-block; width: .45em; height: .45em; border-radius: 50%; background: currentColor; margin: 0 .12em; animation: dot 1.2s infinite; }
+.dot:nth-child(2) { animation-delay: .2s; }
+.dot:nth-child(3) { animation-delay: .4s; }
+
+.end { align-self: center; color: var(--soft); font-weight: 700; text-align: center; }
+
+/* ---- an action in a message: *zucht* */
+.action { font-style: italic; font-weight: 600; opacity: .75; }
+
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes look { 0%, 100% { transform: translate(-35%, -30%); } 50% { transform: translate(35%, -30%); } }
+@keyframes dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-.15em); } }
+@keyframes pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
+@keyframes in { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

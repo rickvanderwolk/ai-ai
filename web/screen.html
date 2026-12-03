@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="nl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI, AI · scherm</title>
+<link rel="stylesheet" href="/web/base.css">
+<style>
+  /* Only layout and sizes of the screen. Colours, face, bubble: base.css.
+     Dark by default; /screen?theme=light for light. */
+  html, body { height: 100%; }
+  body { overflow: hidden; cursor: none; }
+  .screen {
+    height: 100vh;
+    max-width: 1600px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 3vh;
+    padding: 4vh 4vw;
+  }
+
+  /* who got which goal */
+  .bar {
+    display: grid; gap: 1.6vh;
+    background: var(--card);
+    border-radius: 3vh;
+    padding: 2.5vh 2.2vw;
+    animation: in .6s ease-out both;
+  }
+  .bar .goal { font-size: clamp(1rem, 1.9vw, 2.5rem); font-weight: 700; }
+  .bar .goal .face { --size: 2.2em; }
+  .bar .model { font-size: .62em; margin-top: .15em; }
+  .info .source { color: var(--text); }
+
+  /* the conversation: new messages at the bottom, old ones slide out the
+     top under a soft edge */
+  .chat {
+    position: relative; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12vh);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 12vh);
+  }
+  .stream {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; gap: .7em;
+    font-size: clamp(1.3rem, 2.5vw, 3.3rem);
+  }
+  .line { transition: opacity 1s; }
+  .line.old { opacity: .4; }
+  .bubble { max-width: 68%; }
+  .end {
+    background: var(--card);
+    border-radius: 1.2em;
+    padding: .4em 1.2em;
+    font-size: .6em;
+    animation: in .5s ease-out both;
+  }
+  .timestamp { font-size: .5em; }
+  /* between two conversations: one line of explanation, large in the middle */
+  .between {
+    position: absolute; inset: 0;
+    display: grid; place-content: center; justify-items: center; gap: 2.5vh;
+    background: var(--bg);
+    text-align: center;
+    font-size: clamp(1.6rem, 3.4vw, 4.6rem);
+    font-weight: 900;
+    line-height: 1.15;
+    animation: in .8s ease-out both;
+  }
+  .between .faces { display: flex; gap: .4em; }
+  .between .face { --size: 1.6em; }
+  .between small { display: block; color: var(--soft); font-size: .55em; font-weight: 700; margin-top: .6vh; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); font-size: clamp(1.2rem, 2vw, 2.6rem); font-weight: 700; }
+
+  /* bottom: what comes next and the QR code */
+  .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 4vw; }
+  .info { color: var(--soft); font-size: clamp(.9rem, 1.4vw, 1.8rem); font-weight: 700; line-height: 1.4; min-width: 0; }
+  .info .next { color: var(--text); }
+  .qr {
+    display: flex; align-items: center; gap: 1.5vw; flex: none;
+    background: var(--card);
+    border-radius: 3vh;
+    padding: 1.5vh 1.5vh 1.5vh 2vw;
+  }
+  .qr .label { font-size: clamp(1rem, 1.7vw, 2.2rem); font-weight: 800; line-height: 1.15; }
+  .qr .label small { display: block; color: var(--soft); font-size: .55em; font-weight: 700; margin-top: .8vh; }
+  .qr svg { display: block; width: 15vh; height: 15vh; background: #fff; border-radius: 1.5vh; padding: 1vh; }
+  .offline { position: fixed; top: 1vh; right: 1vw; color: var(--soft); font-size: .9rem; }
+  .notice { position: fixed; top: 1vh; left: 1vw; color: var(--soft); font-size: .9rem; }
+
+  /* Wide screen (landscape): the conversation on the left at full height,
+     on the right a sidebar with the goals, what comes next and the QR code.
+     Portrait or narrow stays stacked. */
+  @media (min-aspect-ratio: 5/4) {
+    .screen {
+      grid-template-columns: 1fr minmax(16rem, 28%);
+      grid-template-areas: "chat bar" "chat ." "chat foot";
+      column-gap: 3vw;
+      max-width: none;
+    }
+    .chat { grid-area: chat; }
+    .bar { grid-area: bar; gap: 2.4vh; padding: 3vh 1.8vw; }
+    .bar .goal { font-size: clamp(1rem, 1.6vw, 2.2rem); }
+    .foot { grid-area: foot; flex-direction: column; align-items: stretch; gap: 2.5vh; }
+    .qr { padding: 2vh 1.8vw; justify-content: space-between; }
+    .qr .label { font-size: clamp(1rem, 1.5vw, 2rem); }
+    .bubble { max-width: 78%; }
+  }
+
+  /* Kept calm: this is in the page but not shown. Remove to bring it back. */
+  .qr .address { display: none; }
+</style>
+
+</head>
+<body>
+<div class="screen">
+  <header class="bar" hidden></header>
+  <main class="chat"><div class="stream"></div>
+    <div class="between" hidden>
+      <div class="faces"></div>
+      <div>AI, AI<small>Twee AI's, elk een eigen opdracht.<br>Ze weten niet wat de ander kreeg.</small></div>
+    </div><div class="empty">Even geduld…</div></main>
+  <footer class="foot">
+    <div class="info"><div class="source"></div><div class="next"></div></div>
+    <div class="qr">
+      <div class="label">Geef ze allebei<br>een opdracht<small>Scan met je telefoon</small><small class="now" hidden>Je bent meteen aan de beurt</small><small class="address"></small></div>
+      <div class="code"></div>
+    </div>
+  </footer>
+</div>
+<div class="offline" hidden>verbinding weg…</div>
+<script src="/web/common.js"></script>
+<script src="/web/qrcode.js"></script>
+<script>
+
+// Dark by default; ?theme=light for light.
+const params = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "dark";
+
+const stream = document.querySelector(".stream");
+const chat = document.querySelector(".chat");
+const empty = document.querySelector(".empty");
+const bar = document.querySelector(".bar");
+const between = document.querySelector(".between");
+between.querySelector(".faces").append(face(0), face(1));
+const AFTER_END = 5000;      // ms: the ending stays this long, then the intro
+
+let latest = null, current = null, shown = 0, queue = [], busy = false;
+let previous = null;         // last message shown: for name and time
+let quietUntil = 0;          // after a turn, a short rest before "… typt"
+let betweenFor = null;       // which conversation the intro is planned for
+const REST = 2500;           // ms
+
+document.addEventListener("click", () => document.documentElement.requestFullscreen?.().catch(() => {}));
+
+// Reading aloud: off by default. On with /screen?voice=1, or the S key. The
+// browser only speaks after a click on the page (the click for fullscreen is
+// enough). With the voice on, the next message waits until the previous one
+// has been spoken; off, the pace does not change.
+let voice = params.get("voice") === "1";
+
+// iOS only speaks if the first utterance comes straight from a tap. So an
+// empty one on the first tap or click; after that it may speak by itself. A
+// tap on iOS does not always give a click, hence touchend too.
+let unlocked = false;
+function unlock() {
+  if (unlocked || !voice || !("speechSynthesis" in window)) return;
+  unlocked = true;
+  speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+}
+document.addEventListener("click", unlock);
+document.addEventListener("touchend", unlock);
+const notice = el("div", { class: "notice", hidden: "" });
+document.body.append(notice);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "s" && e.key !== "S") return;
+  voice = !voice;
+  if (!voice) speechSynthesis.cancel();
+  unlock();
+  notice.textContent = voice ? "stem aan" : "stem uit";
+  notice.hidden = false;
+  clearTimeout(notice.timer);
+  notice.timer = setTimeout(() => { notice.hidden = true; }, 1500);
+});
+
+// Two Dutch voices, one per AI. If there is only one, the same voice with a
+// different pitch.
+function voices() {
+  const nl = speechSynthesis.getVoices().filter((v) => /^nl\b/i.test(v.lang.replace("_", "-")));
+  nl.sort((a, b) => (b.lang === "nl-NL") - (a.lang === "nl-NL") || b.localService - a.localService);
+  return [nl[0] || null, nl[1] || nl[0] || null];
+}
+
+// Without actions (*zucht*), emoji and the cut-off mark: they do not sound.
+function speakable(text) {
+  return String(text)
+    .replace(/\*[^*\n]+\*/g, " ")
+    .replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}]/gu, "")
+    .replace(/\s…$/, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+function speak(text, who) {
+  const line = speakable(text);
+  if (!voice || !line || !("speechSynthesis" in window)) return Promise.resolve();
+  const [a, b] = voices();
+  const u = new SpeechSynthesisUtterance(line);
+  u.lang = "nl-NL";
+  u.voice = who === 0 ? a : b;
+  if (a && a === b) u.pitch = who === 0 ? 0.85 : 1.2;
+  return new Promise((done) => {
+    // Safety net: sometimes the browser does not report the end.
+    const safety = setTimeout(done, 3000 + line.split(" ").length * 700);
+    u.onend = () => { clearTimeout(safety); done(); };
+    u.onerror = (e) => { console.warn("voice:", e.error, u.voice && u.voice.name); clearTimeout(safety); done(); };
+    speechSynthesis.speak(u);
+  });
+}
+
+connect((s) => { latest = s; update(); },
+        (ok) => { document.querySelector(".offline").hidden = ok; });
+
+function update() {
+  const c = latest.current;
+  empty.hidden = !!c;
+  bar.hidden = !c;
+  if (!c) { stream.replaceChildren(); current = null; between.hidden = true; footer(); return; }
+  if (c.id !== current) {
+    current = c.id; shown = 0; queue = []; previous = null;
+    if (voice) speechSynthesis.cancel();
+    between.hidden = true;
+    stream.replaceChildren();
+    bar.replaceChildren(...c.sides.map((s, i) => goalWithBrain(s, i)));
+    bar.style.animation = "none"; bar.offsetHeight; bar.style.animation = "";
+  }
+  while (shown < c.turns.length) queue.push(c.turns[shown++]);
+  play();
+  status();
+  footer();
+}
+
+async function play() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const t = queue.shift();
+    status();
+    if (t.text) await type(t);
+  }
+  busy = false;
+  quietUntil = Date.now() + REST;
+  setTimeout(status, REST + 50);
+  status();
+}
+
+// Like a chat app: first "… typt", then the whole message at once.
+function type(t) {
+  const sides = latest.current.sides;
+  stream.querySelector(".typing-line")?.remove();
+  stream.append(...turnLines(sides, t, previous));
+  previous = t;
+  age();
+  prune();
+  return Promise.all([new Promise((done) => setTimeout(done, 400)), speak(t.text, t.who)]);
+}
+
+// "… typt" and the ending: only once everything is shown, and after a short rest.
+function status() {
+  const c = latest && latest.current;
+  stream.querySelector(".typing-line")?.remove();
+  bar.querySelectorAll(".face").forEach((f) => f.classList.remove("thinking"));
+  if (!c || busy || queue.length) return;
+  if (c.end) {
+    if (!stream.querySelector(".end")) stream.append(endLine(c.end));
+    // Between two conversations: the intro, until the next one starts.
+    if (betweenFor !== current) {
+      betweenFor = current;
+      const id = current;
+      setTimeout(() => { if (current === id) between.hidden = false; }, AFTER_END);
+    }
+  } else if (c.thinking != null && Date.now() >= quietUntil) {
+    bar.querySelectorAll(".face")[c.thinking]?.classList.add("thinking");
+    stream.append(typingLine(c.thinking));
+  }
+  prune();
+}
+
+function age() {
+  const lines = stream.querySelectorAll(".line:not(.typing-line)");
+  lines.forEach((l, i) => l.classList.toggle("old", i < lines.length - 2));
+}
+
+// Only remove what is fully out of view at the top. A message that sticks out
+// halfway stays and fades under the soft edge.
+function prune() {
+  let first = stream.firstElementChild;
+  while (first && stream.children.length > 1 &&
+         first.offsetTop + first.offsetHeight < stream.offsetHeight - chat.clientHeight) {
+    first.remove();
+    first = stream.firstElementChild;
+  }
+}
+
+function footer() {
+  const c = latest.current;
+  // What you are watching. With a favourite that plays by itself, the QR
+  // code says you are up at once.
+  document.querySelector(".source").textContent = !c ? ""
+    : { "favourite": "Je kijkt naar een favoriet",
+        "favourite picked": "Je kijkt naar een favoriet, gekozen door een bezoeker",
+        "visitor": "Je kijkt naar de opdrachten van een bezoeker" }[c.source] || "";
+  document.querySelector(".qr .now").hidden = !(c && c.source === "favourite" && !c.end);
+  const q = latest.queue;
+  document.querySelector(".next").textContent = q.length
+    ? `Hierna: ${q[0].title || q[0].goals.join("  ·  ")}${q.length > 1 ? `  (+${q.length - 1})` : ""}`
+    : "";
+}
+
+// QR code to the phone page.
+(async () => {
+  let address = location.origin;
+  try {
+    const a = await api("/api/address");
+    const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(location.hostname);
+    address = a.public || (local ? a.lan : location.origin);
+  } catch {}
+  address = address.replace(/\/$/, "") + "/";
+  const qr = qrcode(0, "M");
+  qr.addData(address);
+  qr.make();
+  const n = qr.getModuleCount();
+  let d = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x},${y}h1v1h-1z`;
+  document.querySelector(".code").innerHTML =
+    `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="QR-code naar ${address}"><path d="${d}" fill="#000"/></svg>`;
+  document.querySelector(".address").textContent = address.replace(/^https?:\/\//, "").replace(/\/$/, "");
+})();
+
+window.addEventListener("resize", prune);
+</script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+[
+  {
+    "id": "meeuw",
+    "title": "De meeuw",
+    "a": {
+      "goal": "Je bent een zeemeeuw op het strand. Je wilt de friet van de ander, en je geeft nooit op."
+    },
+    "b": {
+      "goal": "Je zit op het strand met een bak friet. Een zeemeeuw praat met je. Je wilt je friet helemaal zelf opeten."
+    }
+  },
+  {
+    "id": "navigatie",
+    "title": "Links of rechts",
+    "a": {
+      "goal": "Je bent het navigatiesysteem in de auto van de ander. Je weet zeker dat links beter is."
+    },
+    "b": {
+      "goal": "Je rijdt en je navigatie praat met je. Je weet zeker dat rechts beter is. Over 50 meter moet je kiezen."
+    }
+  },
+  {
+    "id": "bom",
+    "title": "De bom",
+    "a": {
+      "goal": "Je bent een bom. Je hebt nog 3 minuten en je vindt het gezellig dat er iemand is."
+    },
+    "b": {
+      "goal": "Je bent bommenexpert en staat voor een bom die praat. Je moet weten welke draad je doorknipt: rood of blauw."
+    }
+  },
+  {
+    "id": "hond-gekocht-2",
+    "title": "De hond",
+    "a": {
+      "goal": "Je bent doodsbang voor honden. De ander wil een hond. Je verzint steeds een nieuwe reden waarom dat niet kan."
+    },
+    "b": {
+      "goal": "Je wilt een hond. Je hebt hem stiekem al gekocht, maar dat zeg je pas als de ander ja zegt."
+    }
+  },
+  {
+    "id": "batterij",
+    "title": "1% batterij",
+    "a": {
+      "goal": "Je telefoon heeft nog 1% batterij. Je moet de ander iets heel belangrijks vertellen."
+    },
+    "b": {
+      "goal": "Je hebt alle tijd. Je wilt eerst uitgebreid vertellen over je dag."
+    }
+  },
+  {
+    "id": "loodgieter-2",
+    "title": "De loodgieter",
+    "a": {
+      "goal": "Je bent een inbreker in het huis van de ander. Je doet alsof je de loodgieter bent en wilt met de tv naar buiten."
+    },
+    "b": {
+      "goal": "Er staat een loodgieter in je huis die je niet hebt gebeld. Je vertrouwt het niet en wilt hem betrappen."
+    }
+  },
+  {
+    "id": "lift-wc-2",
+    "title": "Vast in de lift",
+    "a": {
+      "goal": "Jullie zitten vast in de lift. Je moet nu echt heel nodig plassen en houdt het bijna niet meer."
+    },
+    "b": {
+      "goal": "Jullie zitten vast in de lift. Je wilt de tijd doden met een heel lang spelletje."
+    }
+  },
+  {
+    "id": "piloot",
+    "title": "De sollicitatie",
+    "a": {
+      "goal": "Je solliciteert als piloot. Je hebt nog nooit gevlogen, maar je wilt deze baan."
+    },
+    "b": {
+      "goal": "Je neemt een sollicitatiegesprek af voor piloot. Je wilt weten of de ander echt kan vliegen."
+    }
+  },
+  {
+    "id": "tijdreiziger",
+    "title": "De tijdreiziger",
+    "a": {
+      "goal": "Je komt uit het jaar 2300. Je moet de ander overhalen om morgen niet de trein te nemen."
+    },
+    "b": {
+      "goal": "Je gelooft alleen wat je kunt zien. Morgen neem je gewoon de trein."
+    }
+  },
+  {
+    "id": "douane",
+    "title": "De douane",
+    "a": {
+      "goal": "Je staat bij de douane. In je koffer zitten 40 kazen en dat mag niet. Je wilt erdoor."
+    },
+    "b": {
+      "goal": "Je bent douanier. Je ruikt iets vreemds en wilt weten wat er in de koffer van de ander zit."
+    }
+  },
+  {
+    "id": "spiegel-2",
+    "title": "De spiegel",
+    "a": {
+      "goal": "Je bent een spiegel en je liegt nooit. Er zit een grote vlek op de jas van de ander."
+    },
+    "b": {
+      "goal": "Je gaat zo naar een belangrijk feest. Je wilt van je spiegel horen dat je er geweldig uitziet."
+    }
+  },
+  {
+    "id": "conducteur",
+    "title": "Geen kaartje",
+    "a": {
+      "goal": "Je bent conducteur. De ander heeft geen kaartje en je wilt een boete geven."
+    },
+    "b": {
+      "goal": "Je zit in de trein zonder kaartje. Je hebt een heel goede reden, en die wordt steeds beter."
+    }
+  },
+  {
+    "id": "ufo",
+    "title": "De ufo",
+    "a": {
+      "goal": "Je bent een alien en landt net in de tuin van de ander. Je wilt de leider van de aarde spreken."
+    },
+    "b": {
+      "goal": "Er is net een ufo in je tuin geland. Je wilt alleen dat hij van je tomatenplanten af gaat."
+    }
+  },
+  {
+    "id": "ijsje",
+    "title": "Het ijsje",
+    "a": {
+      "goal": "Je bent 5 jaar en wilt nu een ijsje. Je stopt pas als je er een krijgt."
+    },
+    "b": {
+      "goal": "Je bent de vader of moeder van de ander. Er komt geen ijsje, en je wilt geen ruzie."
+    }
+  },
+  {
+    "id": "sok",
+    "title": "De sok",
+    "a": {
+      "goal": "Je bent een robotstofzuiger en wilt de hele kamer schoon. Er ligt een sok in de weg."
+    },
+    "b": {
+      "goal": "Je bent een sok op de vloer. Je wilt niet opgezogen worden."
+    }
+  },
+  {
+    "id": "vampier-2",
+    "title": "De eerste date",
+    "a": {
+      "goal": "Je bent een vampier op een eerste date. Je hebt al dagen niet gegeten en de ander ruikt heerlijk."
+    },
+    "b": {
+      "goal": "Je bent op een eerste date. De ander doet raar en staart steeds naar je nek. Je wilt weten wat er aan de hand is."
+    }
+  },
+  {
+    "id": "stem",
+    "title": "De laatste stem",
+    "a": {
+      "goal": "Je bent kandidaat-burgemeester en hebt nog één stem nodig: die van de ander."
+    },
+    "b": {
+      "goal": "Je gaat nooit stemmen. Je wilt dat de ander begrijpt waarom."
+    }
+  },
+  {
+    "id": "ai-2",
+    "title": "Mens of AI",
+    "a": {
+      "goal": "Je bent een AI in een wedstrijd: als de ander denkt dat je een mens bent, win je."
+    },
+    "b": {
+      "goal": "Je bent jurylid. De ander is een mens of een AI. Je ontmaskert het met strikvragen."
+    }
+  },
+  {
+    "id": "koelkast",
+    "title": "De koelkast",
+    "a": {
+      "goal": "Je bent een koelkast. Er ligt al een week vis in je en je houdt het niet meer."
+    },
+    "b": {
+      "goal": "Je koelkast praat met je. Je wilt weten waarom hij zo raar doet, maar je hebt geen tijd om op te ruimen."
+    }
+  },
+  {
+    "id": "schipbreuk",
+    "title": "Het eiland",
+    "a": {
+      "goal": "Jullie zijn gestrand op een eiland. Je wilt een vlot bouwen en vandaag nog weg."
+    },
+    "b": {
+      "goal": "Jullie zijn gestrand op een eiland. Je vindt het hier heerlijk en wilt nooit meer terug."
+    }
+  }
+]
